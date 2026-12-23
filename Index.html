@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -43,7 +43,7 @@
                 <p class="text-xs font-semibold text-emerald-600 uppercase tracking-wider mb-1">বিসমিল্লাহির রাহমানির রাহিম</p>
                 <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">পঞ্চপাণ্ডব বন্ধু মহল</h1>
                 <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                    জানুয়ারি ২০২৭ হইতে মাসিক জমা ৩,০০০ টাকা • প্রতি মাসের ৫-১৫ তারিখের মধ্যে পরিশোধযোগ্য
+                    জানুয়ারি ২০২৭ হইতে মাসিক জমা ৩,০০০ টাকা • প্রতি মাসের ৫-থেকে-১৫ তারিখের মধ্যে পরিশোধ করতে হবে
                 </p>
             </div>
             <div class="flex items-center gap-2 flex-wrap no-print">
@@ -138,7 +138,7 @@
             <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 sm:p-5 shadow-sm">
                 <div class="flex items-center gap-2 text-rose-700 font-bold text-sm mb-3">
                     <i class="fas fa-exclamation-triangle"></i>
-                    <span>১৫ তারিখের পর বকেয়া তালিকা (সর্বোচ্চ বকেয়া সবার উপরে)</span>
+                    <span>রানিংমাসের ১৫ তারিখের পর বকেয়া তালিকা (সর্বোচ্চ বকেয়া সবার উপরে)</span>
                 </div>
                 <div id="due-alert-list" class="space-y-2">
                     <!-- Dynamically populated -->
@@ -435,7 +435,7 @@
 
     <script>
         const STORAGE_KEY = 'panchapandob_dashboard_v1';
-        const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzN5f6wMdG5yTmEYbbL6wUw0df6kfuBBHwc2bOAbkC6yxfd-I9bSoJVA_ikqDyq1lis/exec';
+        const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbxAPX7RIgaGY4Ha5mmW9Kl0y2ZZ7tENjk1qU1zRUjjgX45pD_RmfwW4tiPJKWoK2wH-/exec';
         const DEFAULT_ADMIN_PIN = '1234';
         let isAdmin = false;
         let adminPin = sessionStorage.getItem('panchapandob_admin_pin') || '';
@@ -740,6 +740,8 @@
             const payDate = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().split('T')[0];
             const target = entries.find(x => x.id === id);
             if (target) {
+                target.wasDue = true;
+                target.previousType = 'বকেয়া';
                 target.type = 'জমা';
                 target.date = payDate;
                 saveLocal();
@@ -850,6 +852,21 @@
             const id = pendingDeleteId;
             const target = entries.find(x => x.id === id);
             closeConfirmModal();
+
+            // যদি আগে বকেয়া ছিল এবং পরে পরিশোধ ('জমা') করা হয়েছিল, তবে ডিলিট করলে তা পুনরায় 'বকেয়া' হয়ে যাবে
+            if (target && target.type === 'জমা' && (target.wasDue || target.previousType === 'বকেয়া')) {
+                target.type = 'বকেয়া';
+                target.date = '';
+                delete target.wasDue;
+                delete target.previousType;
+                saveLocal();
+                renderAll();
+                showToast('পরিশোধের এন্ট্রি ডিলিট করায় এটি পুনরায় বকেয়ায় ফিরে এসেছে');
+                await syncToSheet({ action: 'update', id, type: 'বকেয়া', date: '' });
+                await syncToSheet({ action: 'syncAll', entries });
+                return;
+            }
+
             entries = entries.filter(x => x.id !== id);
             saveLocal();
             renderAll();
@@ -1017,4 +1034,3 @@
     </script>
 </body>
 </html>
-
