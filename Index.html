@@ -5,6 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>পঞ্চপাণ্ডব বন্ধু মহল - ড্যাশবোর্ড</title>
+    <!-- Mobile App (PWA) Meta Tags -->
+    <meta name="theme-color" content="#059669">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="পঞ্চপাণ্ডব">
+    <meta name="mobile-web-app-capable" content="yes">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Hind Siliguri -->
@@ -47,6 +53,12 @@
                 </p>
             </div>
             <div class="flex items-center gap-2 flex-wrap no-print">
+                <button id="installAppBtn" onclick="installPWA()" class="hidden inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-3 py-2 rounded-xl shadow-sm transition" title="ফোনে অ্যাপ ইনস্টল করুন">
+                    <i class="fas fa-mobile-alt text-xs"></i> অ্যাপ ইনস্টল
+                </button>
+                <button onclick="manualRefresh()" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium px-3 py-2 rounded-xl shadow-sm transition" title="সর্বশেষ আপডেট আনুন">
+                    <i id="refreshIcon" class="fas fa-sync-alt text-xs text-emerald-600"></i> রিফ্রেশ
+                </button>
                 <span id="sync-badge" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                     <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> কানেক্টিং...
                 </span>
@@ -60,7 +72,7 @@
                     <i class="fas fa-upload text-xs"></i> রিস্টোর
                     <input type="file" accept=".json" onchange="importBackup(event)" class="hidden">
                 </label>
-                <button onclick="window.print()" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-xl shadow-sm transition">
+                <button id="pdfDownloadBtn" type="button" onclick="downloadPDF()" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-xl shadow-sm transition">
                     <i class="fas fa-file-pdf text-xs"></i> পিডিএফ ডাউনলোড
                 </button>
             </div>
@@ -169,7 +181,7 @@
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-base font-bold text-slate-900">নতুন হিসাব যোগ করুন</h3>
                 <span class="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    ক্লাউড অটো-সেভ চালু
+                    অটো অনলাইন সেভ চালু
                 </span>
             </div>
             <form id="entryForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -339,7 +351,7 @@
     <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200">
             <h4 class="text-base font-bold text-slate-900">আপনি কি নিশ্চিত?</h4>
-            <p class="text-sm text-slate-500 mt-1">এই হিসাবটি স্থায়ীভাবে মুছে ফেলা হবে।</p>
+            <p class="text-sm text-slate-500 mt-1">এই হিসাবটি স্থায়ীভাবে মুছে ফেলা হবে (বকেয়া পরিশোধের এন্ট্রি হলে তা পুনরায় বকেয়ায় ফিরে যাবে)।</p>
             <div class="flex justify-end gap-2 mt-5">
                 <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">বাতিল</button>
                 <button id="confirmDeleteBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition">ডিলিট করুন</button>
@@ -435,7 +447,8 @@
 
     <script>
         const STORAGE_KEY = 'panchapandob_dashboard_v1';
-        const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbxAPX7RIgaGY4Ha5mmW9Kl0y2ZZ7tENjk1qU1zRUjjgX45pD_RmfwW4tiPJKWoK2wH-/exec';
+        const PENDING_SYNC_KEY = 'panchapandob_pending_sync_v1';
+        const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzaxS6cPMEjVOUZFrKjFD2MWjCcw_JvAVWfU-jtAA_TUCCv1_jpoa3cso40i0qKTp8/exec';
         const DEFAULT_ADMIN_PIN = '1234';
         let isAdmin = false;
         let adminPin = sessionStorage.getItem('panchapandob_admin_pin') || '';
@@ -556,6 +569,77 @@
             badge.innerHTML = `<span class="w-2 h-2 rounded-full ${colorClass}"></span> ${status}`;
         }
 
+        // পিডিএফ ডাউনলোড ফাংশন (PWA/মোবাইল ও ডেস্কটপ উভয়ের জন্য)
+        window.downloadPDF = () => {
+            try {
+                const totalDeposit = entries.filter(e => e.type === 'জমা').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const totalInvest = entries.filter(e => e.type === 'বিনিয়োগ').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const totalProfit = entries.filter(e => e.type === 'লাভ').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const totalCharge = entries.filter(e => e.type === 'ব্যাংক চার্জ').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const totalDue = entries.filter(e => e.type === 'বকেয়া').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const balance = (totalDeposit + totalProfit) - (totalInvest + totalCharge);
+
+                const memberRows = MEMBERS.map(m => {
+                    const paid = entries.filter(e => e.member === m && e.type === 'জমা').reduce((s, e) => s + parseAmount(e.amount), 0);
+                    const due = entries.filter(e => e.member === m && e.type === 'বকেয়া').reduce((s, e) => s + parseAmount(e.amount), 0);
+                    return `<tr><td>${m}</td><td style="text-align:right;color:#059669;font-weight:600;">৳${toBn(paid)}</td><td style="text-align:right;color:#e11d48;font-weight:600;">৳${toBn(due)}</td></tr>`;
+                }).join('');
+
+                const txRows = entries.slice(0, 120).map(e => `
+                    <tr>
+                        <td>${e.member}</td>
+                        <td>${e.month}</td>
+                        <td>${e.type}</td>
+                        <td>${formatBnDate(e.date)}</td>
+                        <td style="text-align:right;font-weight:600;">৳${toBn(parseAmount(e.amount))}</td>
+                    </tr>
+                `).join('');
+
+                const html = `<!DOCTYPE html><html lang="bn"><head><meta charset="UTF-8"><title>পঞ্চপাণ্ডব বন্ধু মহল - রিপোর্ট</title>
+                <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+                <style>
+                    body{font-family:'Hind Siliguri',sans-serif;padding:24px;color:#0f172a;}
+                    h1{margin:0;font-size:24px;} .sub{color:#64748b;font-size:13px;margin-top:4px;}
+                    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0;}
+                    .card{border:1px solid #e2e8f0;border-radius:10px;padding:12px;} .lbl{font-size:12px;color:#64748b;} .val{font-size:18px;font-weight:700;margin-top:4px;}
+                    table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px;}
+                    th,td{border:1px solid #e2e8f0;padding:7px 9px;text-align:left;} th{background:#f8fafc;}
+                    @media print{body{padding:0;}}
+                </style></head><body>
+                <div style="text-align:center;border-bottom:1px solid #e2e8f0;padding-bottom:12px;">
+                    <div style="font-size:12px;color:#059669;font-weight:600;">বিসমিল্লাহির রাহমানির রাহিম</div>
+                    <h1>পঞ্চপাণ্ডব বন্ধু মহল</h1>
+                    <div class="sub">হিসাবের সারসংক্ষেপ রিপোর্ট • তারিখ: ${formatBnDate(new Date().toISOString().split('T')[0])}</div>
+                </div>
+                <div class="grid">
+                    <div class="card"><div class="lbl">মোট জমা</div><div class="val" style="color:#059669;">৳${toBn(totalDeposit)}</div></div>
+                    <div class="card"><div class="lbl">মোট বিনিয়োগ</div><div class="val" style="color:#2563eb;">৳${toBn(totalInvest)}</div></div>
+                    <div class="card"><div class="lbl">মোট লাভ</div><div class="val" style="color:#0d9488;">৳${toBn(totalProfit)}</div></div>
+                    <div class="card"><div class="lbl">মোট বকেয়া</div><div class="val" style="color:#e11d48;">৳${toBn(totalDue)}</div></div>
+                    <div class="card"><div class="lbl">ব্যাংক চার্জ</div><div class="val" style="color:#d97706;">৳${toBn(totalCharge)}</div></div>
+                    <div class="card"><div class="lbl">বর্তমান ব্যালেন্স</div><div class="val">${balance < 0 ? '-৳' : '৳'}${toBn(Math.abs(balance))}</div></div>
+                </div>
+                <h3 style="margin-top:18px;font-size:15px;">সদস্য ভিত্তিক সারসংক্ষেপ</h3>
+                <table><thead><tr><th>সদস্য</th><th style="text-align:right;">মোট জমা</th><th style="text-align:right;">বকেয়া</th></tr></thead><tbody>${memberRows}</tbody></table>
+                <h3 style="margin-top:18px;font-size:15px;">লেনদেনের তালিকা</h3>
+                <table><thead><tr><th>সদস্য / খাত</th><th>মাস</th><th>ধরণ</th><th>তারিখ</th><th style="text-align:right;">পরিমাণ</th></tr></thead><tbody>${txRows}</tbody></table>
+                </body></html>`;
+
+                const win = window.open('', '_blank', 'width=900,height=700');
+                if (win) {
+                    win.document.write(html);
+                    win.document.close();
+                    win.focus();
+                    setTimeout(() => { win.print(); }, 400);
+                    showToast('পিডিএফ প্রিন্ট ডায়ালগ খোলা হয়েছে — Save as PDF সিলেক্ট করুন');
+                } else {
+                    window.print();
+                }
+            } catch (err) {
+                window.print();
+            }
+        };
+
         function updateAdminUI() {
             const btn = document.getElementById('adminToggleBtn');
             if (isAdmin) {
@@ -616,24 +700,59 @@
             }
         }
 
-        async function syncToSheet(payload) {
-            if (!GOOGLE_SHEET_API_URL) return;
+        function markPendingSync(flag) {
             try {
-                setSyncBadge('শিটে সেভ হচ্ছে...', 'bg-amber-400 animate-pulse');
-                await fetch(GOOGLE_SHEET_API_URL, {
+                if (flag) localStorage.setItem(PENDING_SYNC_KEY, '1');
+                else localStorage.removeItem(PENDING_SYNC_KEY);
+            } catch (e) {}
+        }
+
+        async function syncToSheet(payload) {
+            if (!GOOGLE_SHEET_API_URL) return false;
+            if (!navigator.onLine) {
+                markPendingSync(true);
+                setSyncBadge('অফলাইন (অনলাইনে এলে অটো-সেভ হবে)', 'bg-amber-500');
+                return false;
+            }
+            try {
+                setSyncBadge('অনলাইনে সেভ হচ্ছে...', 'bg-amber-400 animate-pulse');
+                const res = await fetch(GOOGLE_SHEET_API_URL, {
                     method: 'POST',
-                    mode: 'no-cors',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ ...payload, adminPin })
                 });
-                setTimeout(() => {
-                    setSyncBadge('Google Sheet সিঙ্কড', 'bg-emerald-500');
-                }, 400);
+                const text = await res.text();
+                let data = {};
+                try { data = JSON.parse(text); } catch (e) {}
+                if (data.status === 'ok') {
+                    markPendingSync(false);
+                    setSyncBadge('অটো অনলাইন সেভড', 'bg-emerald-500');
+                    return true;
+                }
+                console.error('Sheet response error:', text);
+                markPendingSync(true);
+                setSyncBadge('শিটে সেভ হয়নি (রিসিট/পিন চেক করুন)', 'bg-rose-500');
+                return false;
             } catch (err) {
                 console.error('Sheet sync error:', err);
-                setSyncBadge('অফলাইন (লোকাল সেভ)', 'bg-amber-500');
+                markPendingSync(true);
+                setSyncBadge('অফলাইন (পরে অটো-সেভ হবে)', 'bg-amber-500');
+                return false;
             }
         }
+
+        async function flushPendingSync() {
+            if (!GOOGLE_SHEET_API_URL || !isAdmin || !navigator.onLine) return;
+            if (localStorage.getItem(PENDING_SYNC_KEY) === '1') {
+                await syncToSheet({ action: 'syncAll', entries });
+                showToast('অনলাইন কানেকশন ফিরেছে — সব হিসাব অটো-সেভ হয়েছে');
+            }
+        }
+
+        window.addEventListener('online', flushPendingSync);
+        window.addEventListener('offline', () => {
+            setSyncBadge('অফলাইন (অনলাইনে এলে অটো-সেভ হবে)', 'bg-amber-500');
+        });
 
         async function initBackend() {
             try {
@@ -652,6 +771,10 @@
             renderAll();
 
             if (GOOGLE_SHEET_API_URL) {
+                if (isAdmin && localStorage.getItem(PENDING_SYNC_KEY) === '1') {
+                    await flushPendingSync();
+                    return;
+                }
                 try {
                     setSyncBadge('শিট থেকে লোড হচ্ছে...', 'bg-amber-400 animate-pulse');
                     const res = await fetch(GOOGLE_SHEET_API_URL);
@@ -660,11 +783,12 @@
                         entries = normalizeMemberNames(cloudData.map(item => ({
                             ...item,
                             amount: parseAmount(item.amount),
+                            wasDue: String(item.wasDue) === 'true' || item.wasDue === true,
                             createdAt: Number(item.createdAt || Date.now())
                         })));
                         saveLocal();
                         renderAll();
-                        setSyncBadge('Google Sheet সিঙ্কড', 'bg-emerald-500');
+                        setSyncBadge('অটো অনলাইন সেভড', 'bg-emerald-500');
                     } else if (isAdmin) {
                         await syncToSheet({ action: 'syncAll', entries });
                     } else {
@@ -703,7 +827,7 @@
                         saveLocal();
                         syncToSheet({ action: 'syncAll', entries });
                         renderAll();
-                        showToast('ব্যাকআপ সফলভাবে রিস্টোর ও শিটে সিঙ্ক হয়েছে');
+                        showToast('ব্যাকআপ সফলভাবে রিস্টোর ও অনলাইনে সেভ হয়েছে');
                     } else {
                         showToast('সঠিক ব্যাকআপ ফাইল নয়');
                     }
@@ -730,7 +854,7 @@
             syncToSheet({ action: 'add', item: newItem });
             renderAll();
             document.getElementById('f-amount').value = '3000';
-            showToast('নতুন হিসাব সংরক্ষিত হয়েছে');
+            showToast('নতুন হিসাব অটো অনলাইন সেভ হয়েছে');
             if (type === 'জমা') openReceipt(newItem.id);
         });
 
@@ -745,10 +869,10 @@
                 target.type = 'জমা';
                 target.date = payDate;
                 saveLocal();
-                syncToSheet({ action: 'update', id, type: 'জমা', date: payDate });
+                syncToSheet({ action: 'update', id, type: 'জমা', date: payDate, wasDue: true });
                 renderAll();
             }
-            showToast('বকেয়া পরিশোধ হিসেবে আপডেট হয়েছে');
+            showToast('বকেয়া পরিশোধ হিসেবে অনলাইনে সেভ হয়েছে');
         };
 
         window.openDueDetails = (memberName) => {
@@ -853,7 +977,6 @@
             const target = entries.find(x => x.id === id);
             closeConfirmModal();
 
-            // যদি আগে বকেয়া ছিল এবং পরে পরিশোধ ('জমা') করা হয়েছিল, তবে ডিলিট করলে তা পুনরায় 'বকেয়া' হয়ে যাবে
             if (target && target.type === 'জমা' && (target.wasDue || target.previousType === 'বকেয়া')) {
                 target.type = 'বকেয়া';
                 target.date = '';
@@ -862,7 +985,7 @@
                 saveLocal();
                 renderAll();
                 showToast('পরিশোধের এন্ট্রি ডিলিট করায় এটি পুনরায় বকেয়ায় ফিরে এসেছে');
-                await syncToSheet({ action: 'update', id, type: 'বকেয়া', date: '' });
+                await syncToSheet({ action: 'update', id, type: 'বকেয়া', date: '', wasDue: false });
                 await syncToSheet({ action: 'syncAll', entries });
                 return;
             }
@@ -870,7 +993,7 @@
             entries = entries.filter(x => x.id !== id);
             saveLocal();
             renderAll();
-            showToast('হিসাবটি মুছে ফেলা হয়েছে এবং হিসাব আপডেট হয়েছে');
+            showToast('হিসাবটি মুছে ফেলা হয়েছে এবং অনলাইনে আপডেট হয়েছে');
             await syncToSheet({
                 action: 'delete',
                 id,
@@ -972,65 +1095,4 @@
                         <td class="px-5 py-3 font-medium text-slate-900">${e.member}</td>
                         <td class="px-4 py-3 text-slate-600">${e.month}</td>
                         <td class="px-4 py-3">
-                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${badgeClass}">${e.type}</span>
-                        </td>
-                        <td class="px-4 py-3 text-right font-semibold text-slate-900">৳${toBn(parseAmount(e.amount))}</td>
-                        <td class="px-4 py-3 text-slate-500 text-xs">${e.type === 'বকেয়া' ? 'পরিশোধ বাকি' : formatBnDate(e.date)}</td>
-                        <td class="px-5 py-3 text-right no-print">
-                            <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
-                                ${e.type === 'জমা' ? `<button onclick="openReceipt('${e.id}')" class="text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition"><i class="fas fa-receipt mr-1"></i>রসিদ</button>` : ''}
-                                ${(e.type === 'বকেয়া' && isAdmin) ? `<input type="date" id="tx-pay-date-${e.id}" value="${new Date().toISOString().split('T')[0]}" class="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:border-emerald-400"><button onclick="markAsPaid('${e.id}', 'tx-pay-date-${e.id}')" class="text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition">পরিশোধ করুন</button>` : ''}
-                                ${isAdmin ? `<button onclick="askDelete('${e.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg transition" title="ডিলিট">
-                                    <i class="fas fa-trash-alt text-xs"></i>
-                                </button>` : ''}
-                            </div>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
-
-            const mBody = document.getElementById('member-summary-tbody');
-            mBody.innerHTML = MEMBERS.map(m => {
-                const paid = entries.filter(e => e.member === m && e.type === 'জমা').reduce((s, e) => s + parseAmount(e.amount), 0);
-                const due = entries.filter(e => e.member === m && e.type === 'বকেয়া').reduce((s, e) => s + parseAmount(e.amount), 0);
-                const count = entries.filter(e => e.member === m && e.type === 'জমা').length;
-                return `
-                    <tr class="hover:bg-slate-50/70">
-                        <td class="px-5 py-3 font-medium text-slate-900">${m}</td>
-                        <td class="px-4 py-3 text-right font-semibold text-emerald-600">৳${toBn(paid)}</td>
-                        <td class="px-4 py-3 text-right font-semibold ${due > 0 ? 'text-rose-600' : 'text-slate-400'}">৳${toBn(due)}</td>
-                        <td class="px-5 py-3 text-right text-slate-600">${toBn(count)} টি</td>
-                    </tr>
-                `;
-            }).join('');
-
-            const iBody = document.getElementById('invest-tbody');
-            const investItems = entries.filter(e => ['বিনিয়োগ', 'লাভ', 'ব্যাংক চার্জ'].includes(e.type));
-            iBody.innerHTML = investItems.map(e => `
-                <tr class="hover:bg-slate-50/70">
-                    <td class="px-5 py-3 font-medium text-slate-900">${e.member}</td>
-                    <td class="px-4 py-3 text-slate-600">${e.type}</td>
-                    <td class="px-4 py-3 text-slate-500 text-xs">${formatBnDate(e.date)}</td>
-                    <td class="px-5 py-3 text-right font-semibold text-slate-900">৳${toBn(parseAmount(e.amount))}</td>
-                </tr>
-            `).join('');
-
-            const mxBody = document.getElementById('matrix-tbody');
-            mxBody.innerHTML = ALL_MONTHS.filter(m => MONTHS.includes(m) || entries.some(e => e.month === m)).map(m => {
-                const cells = MEMBERS.map(mem => {
-                    const rec = entries.find(e => e.month === m && e.member === mem && (e.type === 'জমা' || e.type === 'বকেয়া'));
-                    if (!rec) return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-100">-</td>`;
-                    if (rec.type === 'বকেয়া') return `<td class="px-3 py-2.5 bg-rose-50 text-rose-700 font-semibold border-r border-slate-100">বকেয়া</td>`;
-                    return `<td class="px-3 py-2.5 text-slate-700 font-medium border-r border-slate-100">৳${toBn(parseAmount(rec.amount))}</td>`;
-                }).join('');
-                return `<tr class="hover:bg-slate-50/70"><td class="px-4 py-2.5 text-left font-medium text-slate-800 border-r border-slate-200 whitespace-nowrap">${m}</td>${cells}</tr>`;
-            }).join('');
-        };
-
-        populateMonthDropdown();
-        document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
-        updateAdminUI();
-        initBackend();
-    </script>
-</body>
-</html>
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs f
