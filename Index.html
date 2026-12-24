@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -1095,4 +1095,155 @@
                         <td class="px-5 py-3 font-medium text-slate-900">${e.member}</td>
                         <td class="px-4 py-3 text-slate-600">${e.month}</td>
                         <td class="px-4 py-3">
-                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs f
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${badgeClass}">${e.type}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right font-semibold text-slate-900">৳${toBn(parseAmount(e.amount))}</td>
+                        <td class="px-4 py-3 text-slate-500 text-xs">${e.type === 'বকেয়া' ? 'পরিশোধ বাকি' : formatBnDate(e.date)}</td>
+                        <td class="px-5 py-3 text-right no-print">
+                            <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                                ${e.type === 'জমা' ? `<button onclick="openReceipt('${e.id}')" class="text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition"><i class="fas fa-receipt mr-1"></i>রসিদ</button>` : ''}
+                                ${(e.type === 'বকেয়া' && isAdmin) ? `<input type="date" id="tx-pay-date-${e.id}" value="${new Date().toISOString().split('T')[0]}" class="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:border-emerald-400"><button onclick="markAsPaid('${e.id}', 'tx-pay-date-${e.id}')" class="text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition">পরিশোধ করুন</button>` : ''}
+                                ${isAdmin ? `<button onclick="askDelete('${e.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg transition" title="ডিলিট">
+                                    <i class="fas fa-trash-alt text-xs"></i>
+                                </button>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            const mBody = document.getElementById('member-summary-tbody');
+            mBody.innerHTML = MEMBERS.map(m => {
+                const paid = entries.filter(e => e.member === m && e.type === 'জমা').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const due = entries.filter(e => e.member === m && e.type === 'বকেয়া').reduce((s, e) => s + parseAmount(e.amount), 0);
+                const count = entries.filter(e => e.member === m && e.type === 'জমা').length;
+                return `
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-5 py-3 font-medium text-slate-900">${m}</td>
+                        <td class="px-4 py-3 text-right font-semibold text-emerald-600">৳${toBn(paid)}</td>
+                        <td class="px-4 py-3 text-right font-semibold ${due > 0 ? 'text-rose-600' : 'text-slate-400'}">৳${toBn(due)}</td>
+                        <td class="px-5 py-3 text-right text-slate-600">${toBn(count)} টি</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const iBody = document.getElementById('invest-tbody');
+            const investItems = entries.filter(e => ['বিনিয়োগ', 'লাভ', 'ব্যাংক চার্জ'].includes(e.type));
+            iBody.innerHTML = investItems.map(e => `
+                <tr class="hover:bg-slate-50/70">
+                    <td class="px-5 py-3 font-medium text-slate-900">${e.member}</td>
+                    <td class="px-4 py-3 text-slate-600">${e.type}</td>
+                    <td class="px-4 py-3 text-slate-500 text-xs">${formatBnDate(e.date)}</td>
+                    <td class="px-5 py-3 text-right font-semibold text-slate-900">৳${toBn(parseAmount(e.amount))}</td>
+                </tr>
+            `).join('');
+
+            const mxBody = document.getElementById('matrix-tbody');
+            mxBody.innerHTML = ALL_MONTHS.filter(m => MONTHS.includes(m) || entries.some(e => e.month === m)).map(m => {
+                const cells = MEMBERS.map(mem => {
+                    const rec = entries.find(e => e.month === m && e.member === mem && (e.type === 'জমা' || e.type === 'বকেয়া'));
+                    if (!rec) return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-100">-</td>`;
+                    if (rec.type === 'বকেয়া') return `<td class="px-3 py-2.5 bg-rose-50 text-rose-700 font-semibold border-r border-slate-100">বকেয়া</td>`;
+                    return `<td class="px-3 py-2.5 text-slate-700 font-medium border-r border-slate-100">৳${toBn(parseAmount(rec.amount))}</td>`;
+                }).join('');
+                return `<tr class="hover:bg-slate-50/70"><td class="px-4 py-2.5 text-left font-medium text-slate-800 border-r border-slate-200 whitespace-nowrap">${m}</td>${cells}</tr>`;
+            }).join('');
+        };
+
+        populateMonthDropdown();
+        document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
+        updateAdminUI();
+        initBackend();
+
+        // --- PWA মোবাইল অ্যাপ ও অটো-আপডেট ফিচার ---
+        let deferredPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            const installBtn = document.getElementById('installAppBtn');
+            if (installBtn) installBtn.classList.remove('hidden');
+        });
+
+        window.installPWA = async () => {
+            if (!deferredPrompt) {
+                showToast('ব্রাউজারের মেনু (⋮ বা Share) থেকে "Add to Home Screen" চাপুন');
+                return;
+            }
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                document.getElementById('installAppBtn').classList.add('hidden');
+                showToast('অ্যাপটি আপনার ফোনে ইনস্টল হচ্ছে...');
+            }
+            deferredPrompt = null;
+        };
+
+        (function setupDynamicManifest() {
+            const manifest = {
+                name: 'পঞ্চপাণ্ডব বন্ধু মহল',
+                short_name: 'পঞ্চপাণ্ডব',
+                start_url: './index.html',
+                scope: './',
+                display: 'standalone',
+                background_color: '#f8fafc',
+                theme_color: '#059669',
+                icons: [
+                    {
+                        src: 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#059669"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-size="90" font-family="sans-serif" font-weight="bold">প</text></svg>'),
+                        sizes: '192x192',
+                        type: 'image/svg+xml'
+                    }
+                ]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = URL.createObjectURL(blob);
+            document.head.appendChild(link);
+        })();
+
+        let isRefreshing = false;
+        async function fetchLatestFromSheet(showNotification = false) {
+            if (!GOOGLE_SHEET_API_URL || !navigator.onLine || isRefreshing) return;
+            isRefreshing = true;
+            const icon = document.getElementById('refreshIcon');
+            if (icon) icon.classList.add('fa-spin');
+            try {
+                const res = await fetch(GOOGLE_SHEET_API_URL + '?t=' + Date.now());
+                const cloudData = await res.json();
+                if (Array.isArray(cloudData) && cloudData.length > 0) {
+                    entries = normalizeMemberNames(cloudData.map(item => ({
+                        ...item,
+                        amount: parseAmount(item.amount),
+                        wasDue: String(item.wasDue) === 'true' || item.wasDue === true,
+                        createdAt: Number(item.createdAt || Date.now())
+                    })));
+                    saveLocal();
+                    renderAll();
+                    setSyncBadge('অটো অনলাইন সেভড', 'bg-emerald-500');
+                    if (showNotification) showToast('সর্বশেষ আপডেট লোড হয়েছে');
+                }
+            } catch (err) {
+                console.error('Auto-refresh error:', err);
+            } finally {
+                isRefreshing = false;
+                if (icon) icon.classList.remove('fa-spin');
+            }
+        }
+        window.manualRefresh = () => fetchLatestFromSheet(true);
+
+        setInterval(() => {
+            if (!document.hidden && navigator.onLine && localStorage.getItem(PENDING_SYNC_KEY) !== '1') {
+                fetchLatestFromSheet(false);
+            }
+        }, 30000);
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && navigator.onLine && localStorage.getItem(PENDING_SYNC_KEY) !== '1') {
+                fetchLatestFromSheet(false);
+            }
+        });
+    </script>
+</body>
+</html>
+```
